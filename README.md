@@ -18,6 +18,7 @@ The page is in Portuguese (`lang="pt-BR"`). Sections include a skip link to the 
 - Tailwind CSS 4 (`@tailwindcss/vite`), with theme tokens in `src/index.css` (forest, gold, paper; Montserrat and Bodoni Moda)
 - `lucide-react` for icons
 - A small Node.js HTTP server in `server.ts` that serves the production `dist/` folder
+- Cloudflare Workers Static Assets (`wrangler.jsonc`) as the planned host for the same `dist/` output
 - oxlint for linting (`npm run lint`)
 
 `vite.config.js` sets `base: './'` so the built assets work both at a domain root and under a subdirectory. There are no environment variables and no automated tests in this repository.
@@ -63,8 +64,9 @@ npm run start
 Other scripts:
 
 ```bash
-npm run preview   # Vite preview of the production build
-npm run lint      # oxlint
+npm run preview              # Vite preview of the production build
+npm run preview:cloudflare   # Wrangler local, depois de npm run build
+npm run lint                 # oxlint
 ```
 
 ## Project structure
@@ -75,6 +77,7 @@ npm run lint      # oxlint
 ├── package.json
 ├── vite.config.js
 ├── server.ts                 # Static file server for dist/ on port 8080
+├── wrangler.jsonc            # Cloudflare Worker ornah-home: static assets from dist/
 ├── discloud.config           # Discloud site: build with npm run build, start with npm run start
 ├── public/
 │   ├── favicon.svg
@@ -91,4 +94,40 @@ npm run lint      # oxlint
 
 ## Deployment notes
 
-`discloud.config` describes a site named `ornahhome`: `TYPE=site`, `RAM=512`, `BUILD=npm run build`, `START=npm run start`, `MAIN=server.ts`, `VERSION=latest`. The listen port in `server.ts` is fixed at `8080` (it does not read a `PORT` environment variable).
+`discloud.config` describes a site named `ornahhome`: `TYPE=site`, `RAM=512`, `BUILD=npm run build`, `START=npm run start`, `MAIN=server.ts`, `VERSION=latest`. The listen port in `server.ts` is `8080`, or the `PORT` environment variable when it is set. Keep this Discloud setup until the Cloudflare cutover.
+
+## Cloudflare Workers
+
+O site pode ser publicado no Cloudflare Workers (plano gratuito) como Worker só de assets estáticos, sem script de Worker. O Wrangler envia o conteúdo de `dist/` gerado pelo Vite. O `server.ts` atual só entrega arquivos estáticos: aceita `GET` e `HEAD`, serve `index.html` em diretórios, faz fallback para `index.html` quando o caminho não tem extensão de arquivo e responde `404` quando falta um arquivo com extensão. Não há redirecionamentos, cabeçalhos customizados nem rotas de API. No Cloudflare, esse fallback fica em `assets.not_found_handling` = `single-page-application`.
+
+A configuração Discloud (`discloud.config`, `server.ts`, `npm run start`) continua válida até a troca de hospedagem.
+
+### Build e pré-visualização local
+
+```bash
+npm install
+npm run build
+npx wrangler dev
+```
+
+`npm run build` grava o site em `dist/`. `npx wrangler dev` (ou `npm run preview:cloudflare`) sobe o Worker localmente com esses arquivos. Rode o build de novo depois de alterar o código.
+
+Para só validar o pacote, sem publicar:
+
+```bash
+npx wrangler deploy --dry-run
+```
+
+### Deploy
+
+O deploy usa a conta Cloudflare do responsável pelo site. Autentique o Wrangler nessa conta e publique:
+
+```bash
+npm run build
+npx wrangler login
+npx wrangler deploy
+```
+
+`npx wrangler deploy` (ou `npm run deploy:cloudflare`) cria ou atualiza o Worker `ornah-home`. Depois, no painel da Cloudflare, associe o domínio `ornahhome.com.br` a esse Worker. Não é necessário enviar `server.ts` nem `discloud.config` para a Cloudflare.
+
+No plano gratuito, cada arquivo em `dist/` pode ter no máximo 25 MiB, e cada versão do Worker pode ter no máximo 20.000 arquivos. O build atual fica bem abaixo desses limites.
