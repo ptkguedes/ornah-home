@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "ornah-home",
+  "compatibility_date": "2026-12-27",
+  // Só assets estáticos: o Vite gera dist/, e o site não precisa de script de Worker.
+  // server.ts só serve arquivos, faz fallback de SPA para caminhos sem extensão e
+  // responde 404 para arquivo ausente com extensão. not_found_handling cobre o fallback.
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}
